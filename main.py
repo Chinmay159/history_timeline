@@ -1,0 +1,284 @@
+from typing import Optional, List, Literal
+from pydantic import BaseModel, Field
+from dotenv import load_dotenv
+import os
+from google import genai
+from fastapi import FastAPI, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+from pathlib import Path
+from datetime import date
+
+load_dotenv()
+
+FRONTEND_DIR = Path(__file__).parent / "frontend" / "dist"
+
+email = os.getenv("WIKIDATA_EMAIL")
+agent = os.getenv("WIKIDATA_AGENT")
+url = os.getenv("WIKIDATA_URL")
+gemini_key = os.getenv("GEMINI_API_KEY")
+
+client = genai.Client(api_key=gemini_key)
+
+def build_countries_list(country_list):
+    altered_country_list = []
+    for i in country_list:
+        i = i.rstrip(" ")
+        i = i.lower()
+        altered_country_list.append(i.replace(" ", "_"))
+    return altered_country_list
+
+class HistoricalEvent(BaseModel):
+    name: str = Field(description="Name of historical event")
+    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
+    end_year: Optional[int] = None
+    country: str
+    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
+    description: str = Field(description="Provide a brief description that explains what the event is")
+    location: Optional[str] = None
+    importance: Literal["little", "medium", "major"]
+    event_date: Optional[date] = None
+    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
+
+class Events(BaseModel):
+    events: List[HistoricalEvent]
+
+class BlowupEvent(BaseModel):
+    name: str = Field(description="Name of historical event")
+    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
+    end_year: Optional[int] = None
+    country: str
+    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
+    description: str = Field(description="Provide a brief description that explains what the event is")
+    location: Optional[str] = None
+    importance: Literal["little", "medium", "major"]
+    event_date: Optional[date] = None
+    main_event: HistoricalEvent = Field(description="The main event that this blowup event is associated with")
+    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
+
+class BlowupEvents(BaseModel):
+    events: List[BlowupEvent]
+
+class ValidationResponse(BaseModel):
+    is_historical: Literal["YES", "NO"]
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.post("/generate_timeline")
+def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
+
+    total_events = []
+
+    country_list = [country_1, country_2]
+    for country in country_list:
+        validation_prompt = f"""
+            You are a strict filter for a historical timeline system.
+
+            Decide if the input represents a geopolitical or historical entity suitable for a world history timeline.
+
+            Valid examples:
+            - Roman Empire
+            - United States
+            - Ming Dynasty
+            - Ottoman Empire
+            - Ancient Egypt
+            - British Empire
+            - India
+            - USA
+            - France
+
+            Invalid examples:
+            - Bob
+            - Apple
+            - John
+            - Minecraft
+            - Dog
+            - Random objects or people
+
+            Return ONLY:
+            YES or NO
+
+            Input: {country}
+            """
+        validation_response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=validation_prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": ValidationResponse.model_json_schema(),
+            },
+        )
+        is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
+        if is_historical == "NO":
+            return {"error": f"{country} is not a country, empire, civilization, or region."}
+
+    altered_country_list = build_countries_list(country_list)
+
+
+        
+    for country in altered_country_list:
+        prompt = f"""
+            You are a historical data extraction system. Your job is to convert Wikipedia articles into structured timeline events.
+
+            You will receive the link of a Wikipedia article about a historical civilization, country, empire, person, or historical topic.
+
+            Extract the most important historical events mentioned in the article that would help someone compare this civilization's history against another civilization on a timeline.
+
+            Rules:
+            - Only extract events explicitly supported by the provided article.
+            - Do not invent dates, people, places, or events.
+            - If an event does not have a clear year/date, do not include it.
+            - Convert BCE dates into negative years:
+                - 500 BCE → -500
+                - 44 BCE → -44
+                - 100 CE → 100
+            - Focus on major historical events:
+                - founding or collapse of states
+                - major wars and battles
+                - changes in rulers or governments
+                - important treaties
+                - major cultural/scientific developments
+                - major economic or social changes
+            - Avoid including every minor event. Select events that would be meaningful on a world history timeline.
+            - Pick at least 25 events if possible. Make sure to include modern events as well as ancient history.
+            - If an event spans multiple years, include both the start year and end year.
+            - Keep descriptions concise and understandable.
+
+            Here is link of the wikipedia article to use
+            https://en.wikipedia.org/wiki/{country}
+            """
+        response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": Events.model_json_schema(),
+            },
+        )
+        events = Events.model_validate_json(response.text)
+        for e in events.events:
+            total_events.append({
+            **e.model_dump(),
+            "country": country
+        })
+
+    return {"events": total_events}
+
+@app.post("/blowup_event")
+def blowup_event(event = Form(...)):
+    validation_prompt = f"""
+        You are a strict filter for a historical timeline system.
+
+        Determine whether the input is a historical topic suitable for generating a timeline.
+
+        Valid examples:
+        - Roman Empire
+        - American Revolutionary War
+        - French Revolution
+        - Ottoman Empire
+        - Ming Dynasty
+        - Battle of Hastings
+        - Cold War
+        - World War II
+        - Fall of Constantinople
+
+        Invalid examples:
+        - Bob
+        - Apple
+        - Minecraft
+        - Dog
+        - Pizza
+        - Taylor Swift
+
+        Return only a JSON object indicating whether it is historical.
+
+        Return ONLY:
+        YES or NO
+
+        Input: {event}
+        """
+    validation_response = client.models.generate_content(
+        model="gemini-3.1-flash-lite",
+        contents=validation_prompt,
+        config={
+            "response_mime_type": "application/json",
+            "response_json_schema": ValidationResponse.model_json_schema(),
+        },
+    )
+    is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
+    if is_historical == "NO":
+        return {"error": f"{event} is not a country, empire, civilization, or region."}
+    clean_event = build_countries_list([event])[0]
+    url = f"https://en.wikipedia.org/wiki/{clean_event}"
+    prompt = f"""
+        You are a historical data extraction system. Your job is creating a detailed timeline for a single historical event.
+
+        You will receive the link of a Wikipedia article about a historical topic, conflict, revolution, or historical period.
+
+        Return the events sorted from earliest to latest..
+
+        Rules:
+        - Only extract events explicitly supported by the provided article.
+        - Do not invent dates, people, places, or events.
+        - If an event does not have a clear year/date, do not include it.
+        - Convert BCE dates into negative years:
+            - 500 BCE → -500
+            - 44 BCE → -44
+            - 100 CE → 100
+        Focus on the key milestones within this historical event, such as:
+            - declarations or beginnings
+            - major battles or campaigns
+            - important political decisions
+            - treaties or peace agreements
+            - turning points
+            - significant leadership changes
+            - the conclusion of the event
+            - major consequences that occurred immediately afterward
+        - Avoid including every minor event. Select events that would be meaningful on a world history timeline.
+        - Pick at least 10 of the most important events if possible.
+        - Keep descriptions concise and understandable.
+        - Set "expandable" to true if the sub-event is itself a significant historical topic, battle, or campaign that has its own detailed history (e.g. a major battle within a war), otherwise set it to false.
+
+        Here is link of the wikipedia article to use
+        {url}"""
+    
+    response = client.models.generate_content(
+        model="gemini-3.1-flash-lite",
+        contents=prompt,
+        config={
+            "response_mime_type": "application/json",
+            "response_json_schema": BlowupEvents.model_json_schema(),
+        },
+    )
+    try:
+        events = BlowupEvents.model_validate_json(response.text)
+        return {"events": events.events}
+    except Exception as e:
+        print(f"Error occurred: {e}")
+        return {"error": "Unable to generate event timeline. Please try again."}
+
+if FRONTEND_DIR.exists():
+    assets_dir = FRONTEND_DIR / "assets"
+    if assets_dir.exists():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/")
+    def read_root():
+        return FileResponse(FRONTEND_DIR / "index.html")
+
+    @app.get("/favicon.svg")
+    def favicon():
+        favicon_path = FRONTEND_DIR / "favicon.svg"
+        if favicon_path.exists():
+            return FileResponse(favicon_path)
+        return FileResponse(FRONTEND_DIR / "index.html")
+
