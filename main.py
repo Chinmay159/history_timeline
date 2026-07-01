@@ -63,8 +63,8 @@ class BlowupEvents(BaseModel):
 class ValidationResponse(BaseModel):
     is_historical: Literal["YES", "NO"]
 
-origins = ["http://localhost:5173/",
-           "https://history-timeline-dv7.pages.dev/"]
+origins = ["http://localhost:5173",
+           "https://history-timeline-dv7.pages.dev",]
 
 app = FastAPI()
 
