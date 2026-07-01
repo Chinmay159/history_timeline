@@ -1,7 +1,7 @@
 import type { TimelineResponse, HistoricalEvent } from './types'
 
 const LOCAL_API_PREFIXES = ['localhost', '127.0.0.1']
-const DEFAULT_PRODUCTION_API_BASE = 'https://history-timeline-api.onrender.com'
+const DEFAULT_PRODUCTION_API_BASE ="https://history-timeline-pf7r.onrender.com";
 
 function getApiBaseUrl(): string {
   const envBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
