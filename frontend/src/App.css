@@ -681,6 +681,10 @@ main {
   line-height: 1.45;
 }
 
+.event-country {
+  display: none;
+}
+
 .event-meta {
   display: flex;
   flex-wrap: wrap;
@@ -817,6 +821,28 @@ main {
 
 /* ── Responsive ──────────────────────────────────────────────────── */
 @media (max-width: 768px) {
+  main {
+    padding: 1rem 0.875rem 3rem;
+  }
+
+  .header-inner {
+    padding: 1rem 0.875rem;
+  }
+
+  .brand {
+    align-items: flex-start;
+    gap: 0.625rem;
+  }
+
+  .brand h1 {
+    font-size: 1.45rem;
+  }
+
+  .tagline {
+    max-width: 20rem;
+    line-height: 1.35;
+  }
+
   .input-row {
     grid-template-columns: 1fr;
     gap: 1rem;
@@ -849,20 +875,76 @@ main {
   .timeline-row {
     grid-template-columns: 1fr;
     gap: 0.5rem;
-    padding: 1rem;
+    padding: 0.875rem;
     border: 1px solid var(--parchment-dark);
     border-radius: var(--radius);
     margin-bottom: 1rem;
   }
 
+  .timeline-row.overlap-row {
+    padding-top: 1.5rem;
+    padding-bottom: 0.875rem;
+  }
+
+  .timeline-row.overlap-row::before {
+    top: -0.525rem;
+  }
+
   .year-marker {
     order: -1;
-    padding: 0 0 0.5rem;
+    padding: 0.15rem 0.55rem;
+    width: fit-content;
+    justify-self: center;
   }
 
   .events-col.left,
   .events-col.right {
     align-items: stretch;
+    padding: 0;
+  }
+
+  .event-card {
+    padding: 0.875rem;
+  }
+
+  .event-name {
+    font-size: 0.98rem;
+    overflow-wrap: anywhere;
+  }
+
+  .event-country {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.5rem;
+    padding: 0.3rem 0.55rem;
+    border-radius: 999px;
+    background: var(--parchment-deep);
+    color: var(--ink-soft);
+    font-size: 0.7rem;
+    line-height: 1;
+    width: fit-content;
+  }
+
+  .event-country-label {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 700;
+    color: var(--ink-muted);
+  }
+
+  .event-country-value {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .event-description {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .event-meta {
+    font-size: 0.65rem;
   }
 
   .events-col.left .event-card {
@@ -885,8 +967,90 @@ main {
     display: none;
   }
 
+  .timeline-legend {
+    margin-top: 2rem;
+  }
+
+  .legend-items {
+    gap: 0.375rem;
+  }
+
+  .legend-item {
+    font-size: 0.7rem;
+  }
+
+  .site-footer {
+    padding: 1.25rem 0.875rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .search-card,
+  .loading-card,
+  .error-card {
+    padding: 1.125rem;
+  }
+
+  .search-card h2,
+  .loading-card h2,
+  .error-card h2 {
+    font-size: 1.55rem;
+  }
+
+  .timeline-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .timeline-controls {
+    gap: 0.5rem;
+  }
+
+  .filter-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .filter-group select {
+    width: min(100%, 12rem);
+  }
+
+  .timeline-stats {
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+
+  .timeline-row {
+    padding: 0.75rem;
+  }
+
+  .year-label {
+    font-size: 1rem;
+  }
+
+  .year-era {
+    font-size: 0.58rem;
+  }
+
   .event-card {
-    max-width: none;
+    padding: 0.8rem;
+  }
+
+  .btn-dig-deeper {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .events-col.left .btn-dig-deeper {
+    align-self: stretch;
+  }
+
+  .timeline-legend {
+    padding-top: 1.25rem;
+  }
+
+  .legend-items {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
@@ -998,4 +1162,3 @@ main {
 .events-col.left .sub-event-banner {
   text-align: right;
 }
-
