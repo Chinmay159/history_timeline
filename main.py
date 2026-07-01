@@ -73,6 +73,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.get("/")
+def read_root():
+    return {"message": "Welcome to the Historical Timeline API"}
+
 @app.post("/generate_timeline")
 def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
 
