@@ -5,8 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/generate_timeline': 'https://history-timeline-api.onrender.com',
-      '/blowup_event': 'https://history-timeline-api.onrender.com'
+      '/generate_timeline': 'http://127.0.0.1:8000',
+      '/blowup_event': 'http://127.0.0.1:8000'
     },
   },
 })

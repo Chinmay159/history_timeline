@@ -1,5 +1,27 @@
 import type { TimelineResponse, HistoricalEvent } from './types'
 
+const LOCAL_API_PREFIXES = ['localhost', '127.0.0.1']
+const DEFAULT_PRODUCTION_API_BASE = 'https://history-timeline-api.onrender.com'
+
+function getApiBaseUrl(): string {
+  const envBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+  if (envBaseUrl) return envBaseUrl.replace(/\/$/, '')
+
+  if (typeof window !== 'undefined') {
+    const { hostname } = window.location
+    if (LOCAL_API_PREFIXES.includes(hostname)) {
+      return ''
+    }
+  }
+
+  return DEFAULT_PRODUCTION_API_BASE
+}
+
+function apiUrl(path: string): string {
+  const baseUrl = getApiBaseUrl()
+  return baseUrl ? `${baseUrl}${path}` : path
+}
+
 export async function fetchTimeline(
   country1: string,
   country2: string,
@@ -8,7 +30,7 @@ export async function fetchTimeline(
   formData.append('country_1', country1)
   formData.append('country_2', country2)
 
-  const response = await fetch('/generate_timeline', {
+  const response = await fetch(apiUrl('/generate_timeline'), {
     method: 'POST',
     body: formData,
   })
@@ -27,7 +49,7 @@ export async function blowupEvent(
   const formData = new FormData()
   formData.append('event', eventName)
 
-  const response = await fetch('/blowup_event', {
+  const response = await fetch(apiUrl('/blowup_event'), {
     method: 'POST',
     body: formData,
   })
