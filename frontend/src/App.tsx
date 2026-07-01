@@ -16,7 +16,9 @@ function App() {
   const [loadingMessage, setLoadingMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [expandingEventKey, setExpandingEventKey] = useState<string | null>(null);
+  const [expandingEventKey, setExpandingEventKey] = useState<string | null>(
+    null,
+  );
 
   const handleCompare = useCallback(
     async (country1: string, country2: string) => {
@@ -88,7 +90,7 @@ function App() {
             const updated = [...prevEvents];
             // Remove the original event at the index
             updated.splice(eventIndex, 1);
-            
+
             // Map each new event to use the parent's country and link to the main event
             const mappedNewEvents = newEvents.map((ne) => ({
               ...ne,
@@ -98,9 +100,11 @@ function App() {
             }));
 
             // Avoid duplicate events already in the timeline (including the parent and its ancestors)
-            const existingNames = new Set(updated.map((e) => e.name.toLowerCase().trim()));
+            const existingNames = new Set(
+              updated.map((e) => e.name.toLowerCase().trim()),
+            );
             existingNames.add(event.name.toLowerCase().trim());
-            
+
             let currentParent = event.main_event;
             while (currentParent) {
               existingNames.add(currentParent.name.toLowerCase().trim());
@@ -108,7 +112,7 @@ function App() {
             }
 
             const uniqueNewEvents = mappedNewEvents.filter(
-              (ne) => !existingNames.has(ne.name.toLowerCase().trim())
+              (ne) => !existingNames.has(ne.name.toLowerCase().trim()),
             );
 
             // Insert the new events at that position
@@ -117,7 +121,9 @@ function App() {
           });
         } catch (err) {
           setErrorMessage(
-            err instanceof Error ? err.message : "An unexpected error occurred.",
+            err instanceof Error
+              ? err.message
+              : "An unexpected error occurred.",
           );
         } finally {
           setExpandingEventKey(null);
@@ -151,9 +157,9 @@ function App() {
           />
         )}
         {view === "timeline" && entities && (
-          <TimelineSection 
-            events={events} 
-            entities={entities} 
+          <TimelineSection
+            events={events}
+            entities={entities}
             onBlowupEvent={handleBlowupEvent}
             expandingEventKey={expandingEventKey}
           />

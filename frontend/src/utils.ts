@@ -56,6 +56,14 @@ export function displayName(raw: string): string {
   return raw.replace(/_/g, " ");
 }
 
+export function titleCaseName(raw: string): string {
+  return displayName(raw)
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
 export function normalizeKey(name: string): string {
   return name.trim().replace(/\s+/g, "_");
 }

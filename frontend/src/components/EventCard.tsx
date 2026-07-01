@@ -1,5 +1,10 @@
 import type { HistoricalEvent } from "../types";
-import { CATEGORY_LABELS, formatEventDate, formatYearRange } from "../utils";
+import {
+  CATEGORY_LABELS,
+  formatEventDate,
+  formatYearRange,
+  titleCaseName,
+} from "../utils";
 
 interface EventCardProps {
   event: HistoricalEvent;
@@ -61,6 +66,10 @@ export function EventCard({ event, side, onBlowupEvent, isLoading }: EventCardPr
             {event.importance}
           </span>
         </div>
+      </div>
+      <div className="event-country" aria-label={`Belongs to ${event.country}`}>
+        <span className="event-country-label">Country:</span>
+        <span className="event-country-value"><strong>{titleCaseName(event.country)}</strong></span>
       </div>
       <p className="event-description">{event.description}</p>
       <div className="event-meta">
