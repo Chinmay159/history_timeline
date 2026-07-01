@@ -63,11 +63,14 @@ class BlowupEvents(BaseModel):
 class ValidationResponse(BaseModel):
     is_historical: Literal["YES", "NO"]
 
+origins = ["http://localhost:5173/",
+           "https://history-timeline-dv7.pages.dev/"]
+
 app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

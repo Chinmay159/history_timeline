@@ -858,17 +858,28 @@ main {
   }
 
   .timeline-titles {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "left right"
+      "controls controls";
+    gap: 0.75rem 0.5rem;
     text-align: center;
   }
 
+  .entity-title.entity-left {
+    grid-area: left;
+    justify-content: flex-start;
+  }
+
   .entity-title.entity-right {
+    grid-area: right;
     justify-content: center;
     text-align: center;
     flex-direction: row-reverse;
   }
 
   .timeline-controls {
+    grid-area: controls;
     justify-content: center;
   }
 
