@@ -20,8 +20,8 @@ export interface HistoricalEvent {
   location?: string | null;
   importance: Importance;
   event_date?: string | null;
-  expandable?: boolean;
-  main_event?: HistoricalEvent | null;
+  expandable: boolean;
+  main_event: HistoricalEvent | null;
 }
 
 export interface TimelineResponse {

@@ -97,8 +97,16 @@ function App() {
               expandable: ne.expandable,
             }));
 
-            // Avoid duplicate events already in the timeline
+            // Avoid duplicate events already in the timeline (including the parent and its ancestors)
             const existingNames = new Set(updated.map((e) => e.name.toLowerCase().trim()));
+            existingNames.add(event.name.toLowerCase().trim());
+            
+            let currentParent = event.main_event;
+            while (currentParent) {
+              existingNames.add(currentParent.name.toLowerCase().trim());
+              currentParent = currentParent.main_event;
+            }
+
             const uniqueNewEvents = mappedNewEvents.filter(
               (ne) => !existingNames.has(ne.name.toLowerCase().trim())
             );

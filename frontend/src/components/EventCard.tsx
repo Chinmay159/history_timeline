@@ -30,6 +30,20 @@ export function EventCard({ event, side, onBlowupEvent, isLoading }: EventCardPr
     );
   }
 
+  const isCircularOrDuplicate = (e: HistoricalEvent): boolean => {
+    let current = e.main_event;
+    const nameLower = e.name.toLowerCase().trim();
+    while (current) {
+      if (current.name.toLowerCase().trim() === nameLower) {
+        return true;
+      }
+      current = current.main_event;
+    }
+    return false;
+  };
+
+  const canDigDeeper = event.expandable && onBlowupEvent && !isCircularOrDuplicate(event);
+
   return (
     <article className={`event-card entity-${side}${event.main_event ? " sub-event" : ""}`}>
       {event.main_event && (
@@ -70,7 +84,7 @@ export function EventCard({ event, side, onBlowupEvent, isLoading }: EventCardPr
         )}
         {event.location && <span>📍 {event.location}</span>}
       </div>
-      {event.expandable && onBlowupEvent && (
+      {canDigDeeper && (
         <button 
           className="btn-dig-deeper" 
           onClick={handleBlowup}
