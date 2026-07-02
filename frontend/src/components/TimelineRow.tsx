@@ -37,13 +37,14 @@ export function TimelineRow({
       }}
     >
       <div className="events-col left">
-        {leftEvents.map((event) => (
+        {leftEvents.map((event, eventIndex) => (
           <EventCard
             key={`${event.name}-${event.year}`}
             event={event}
             side="a"
             onBlowupEvent={onBlowupEvent}
             isLoading={expandingEventKey === `${event.name}-${event.year}`}
+            revealDelay={Math.min(index * 0.03 + eventIndex * 0.04, 1.5)}
           />
         ))}
       </div>
@@ -54,13 +55,14 @@ export function TimelineRow({
       </div>
 
       <div className="events-col right">
-        {rightEvents.map((event) => (
+        {rightEvents.map((event, eventIndex) => (
           <EventCard
             key={`${event.name}-${event.year}`}
             event={event}
             side="b"
             onBlowupEvent={onBlowupEvent}
             isLoading={expandingEventKey === `${event.name}-${event.year}`}
+            revealDelay={Math.min(index * 0.03 + eventIndex * 0.04 + 0.04, 1.5)}
           />
         ))}
       </div>

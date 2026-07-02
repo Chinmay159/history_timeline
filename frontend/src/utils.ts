@@ -34,7 +34,11 @@ export function formatEventDate(
 ): string | null {
   if (!dateString) return null;
   try {
-    const date = new Date(dateString);
+    // Treat date-only strings as calendar dates, not UTC instants, so they
+    // don't shift backward a day in local time zones.
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString)
+      ? new Date(`${dateString}T12:00:00`)
+      : new Date(dateString);
     return date.toLocaleDateString("en-US", {
       year: "numeric",
       month: "long",

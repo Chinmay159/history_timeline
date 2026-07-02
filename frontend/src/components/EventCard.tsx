@@ -11,9 +11,16 @@ interface EventCardProps {
   side: "a" | "b";
   onBlowupEvent?: (event: HistoricalEvent) => void;
   isLoading?: boolean;
+  revealDelay?: number;
 }
 
-export function EventCard({ event, side, onBlowupEvent, isLoading }: EventCardProps) {
+export function EventCard({
+  event,
+  side,
+  onBlowupEvent,
+  isLoading,
+  revealDelay = 0,
+}: EventCardProps) {
   const catLabel = CATEGORY_LABELS[event.category] ?? event.category;
   const formattedDate = formatEventDate(event.event_date);
 
@@ -50,7 +57,12 @@ export function EventCard({ event, side, onBlowupEvent, isLoading }: EventCardPr
   const canDigDeeper = event.expandable && onBlowupEvent && !isCircularOrDuplicate(event);
 
   return (
-    <article className={`event-card entity-${side}${event.main_event ? " sub-event" : ""}`}>
+    <article
+      className={`event-card entity-${side}${event.main_event ? " sub-event" : ""}`}
+      style={{
+        animationDelay: `${revealDelay}s`,
+      }}
+    >
       {event.main_event && (
         <div className="sub-event-banner" title={`Sub-event of: ${event.main_event.name}`}>
           <span>Part of: <strong>{event.main_event.name}</strong></span>

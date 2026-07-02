@@ -22,6 +22,7 @@
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
   --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ── Reset & base ────────────────────────────────────────────────── */
@@ -452,6 +453,7 @@ main {
   text-align: center;
   font-size: 0.8125rem;
   color: var(--ink-muted);
+  transition: color var(--transition);
 }
 
 .stat-divider {
@@ -505,7 +507,7 @@ main {
   margin-bottom: 0.5rem;
   position: relative;
   opacity: 0;
-  animation: rowIn 0.4s ease forwards;
+  animation: rowIn 0.55s var(--transition-slow) forwards;
 }
 
 .timeline-row.overlap-row {
@@ -519,10 +521,16 @@ main {
   border-radius: var(--radius);
   padding: 0.5rem 0;
   margin-bottom: 0.75rem;
+  background-size: 200% 100%;
+  animation-name: rowIn, colorDrift;
+  animation-duration: 0.55s, 12s;
+  animation-timing-function: var(--transition-slow), ease-in-out;
+  animation-fill-mode: forwards, both;
+  animation-iteration-count: 1, infinite;
 }
 
 .timeline-row.overlap-row::before {
-  content: "Same era";
+  content: "Same year";
   position: absolute;
   top: -0.625rem;
   left: 50%;
@@ -549,6 +557,7 @@ main {
   border: 2px solid var(--spine);
   border-radius: 999px;
   white-space: nowrap;
+  animation: markerPulse 0.55s var(--transition-slow) both;
 }
 
 .year-label {
@@ -594,13 +603,19 @@ main {
   cursor: default;
   transition:
     box-shadow var(--transition),
-    transform var(--transition);
+    transform var(--transition),
+    border-color var(--transition),
+    background-color var(--transition),
+    color var(--transition);
   position: relative;
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  animation: cardIn 0.55s var(--transition-slow) forwards;
 }
 
 .event-card:hover {
   box-shadow: 0 4px 16px var(--shadow);
-  transform: translateY(-1px);
+  transform: translateY(-2px) scale(1.005);
 }
 
 .event-card.entity-a {
@@ -609,6 +624,11 @@ main {
 
 .event-card.entity-b {
   border-right: 3px solid var(--entity-b);
+}
+
+.event-card.entity-a,
+.event-card.entity-b {
+  background-color: white;
 }
 
 .events-col.left .event-card {
@@ -803,6 +823,48 @@ main {
   }
 }
 
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes colorDrift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes markerPulse {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes subEventGlow {
+  0%,
+  100% {
+    background-color: #faf6ef;
+  }
+  50% {
+    background-color: #f7efe0;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -816,6 +878,20 @@ main {
   }
   50% {
     transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -1154,6 +1230,11 @@ main {
   background: #faf6ef;
   position: relative;
   overflow: hidden;
+  animation-name: cardIn, subEventGlow;
+  animation-duration: 0.55s, 10s;
+  animation-timing-function: var(--transition-slow), ease-in-out;
+  animation-fill-mode: forwards, both;
+  animation-iteration-count: 1, infinite;
 }
 
 .sub-event-banner {
@@ -1168,6 +1249,7 @@ main {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
+  transition: background-color var(--transition), color var(--transition);
 }
 
 .events-col.left .sub-event-banner {
