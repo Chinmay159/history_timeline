@@ -9,6 +9,7 @@ interface TimelineRowProps {
   yearGap?: number;
   onBlowupEvent?: (event: HistoricalEvent) => void;
   expandingEventKey?: string | null;
+  onHoverEvent?: (event: HistoricalEvent | null, side: "a" | "b") => void;
 }
 
 export function TimelineRow({
@@ -19,6 +20,7 @@ export function TimelineRow({
   yearGap,
   onBlowupEvent,
   expandingEventKey,
+  onHoverEvent,
 }: TimelineRowProps) {
   const isOverlap = leftEvents.length > 0 && rightEvents.length > 0;
   const era = year < 0 ? "BCE" : "CE";
@@ -43,6 +45,7 @@ export function TimelineRow({
             event={event}
             side="a"
             onBlowupEvent={onBlowupEvent}
+            onHoverEvent={onHoverEvent}
             isLoading={expandingEventKey === `${event.name}-${event.year}`}
             revealDelay={Math.min(index * 0.03 + eventIndex * 0.04, 1.5)}
           />
@@ -61,6 +64,7 @@ export function TimelineRow({
             event={event}
             side="b"
             onBlowupEvent={onBlowupEvent}
+            onHoverEvent={onHoverEvent}
             isLoading={expandingEventKey === `${event.name}-${event.year}`}
             revealDelay={Math.min(index * 0.03 + eventIndex * 0.04 + 0.04, 1.5)}
           />

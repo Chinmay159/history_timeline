@@ -10,6 +10,7 @@ interface EventCardProps {
   event: HistoricalEvent;
   side: "a" | "b";
   onBlowupEvent?: (event: HistoricalEvent) => void;
+  onHoverEvent?: (event: HistoricalEvent | null, side: "a" | "b") => void;
   isLoading?: boolean;
   revealDelay?: number;
 }
@@ -18,6 +19,7 @@ export function EventCard({
   event,
   side,
   onBlowupEvent,
+  onHoverEvent,
   isLoading,
   revealDelay = 0,
 }: EventCardProps) {
@@ -30,6 +32,8 @@ export function EventCard({
       onBlowupEvent(event);
     }
   };
+
+  const handleMouseEnter = () => onHoverEvent?.(event, side);
 
   if (isLoading) {
     return (
@@ -62,6 +66,7 @@ export function EventCard({
       style={{
         animationDelay: `${revealDelay}s`,
       }}
+      onMouseEnter={handleMouseEnter}
     >
       {event.main_event && (
         <div className="sub-event-banner" title={`Sub-event of: ${event.main_event.name}`}>

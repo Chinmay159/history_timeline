@@ -18,6 +18,8 @@ export interface HistoricalEvent {
   category: Category;
   description: string;
   location?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   importance: Importance;
   event_date?: string | null;
   expandable: boolean;
