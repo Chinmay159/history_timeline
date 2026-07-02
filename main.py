@@ -231,9 +231,10 @@ def blowup_event(event = Form(...)):
 
         You will receive the link of a Wikipedia article about a historical topic, conflict, revolution, or historical period.
 
-        Return the events sorted from earliest to latest..
+        Return the events sorted from earliest to latest.
 
         Rules:
+        - Extract information that is related to the main historical event. If it is not related to the main country or event, do not include it.
         - Only extract events explicitly supported by the provided article.
         - Do not invent dates, people, places, or events.
         - If an event does not have a clear year/date, do not include it.
@@ -253,7 +254,7 @@ def blowup_event(event = Form(...)):
         - Avoid including every minor event. Select events that would be meaningful on a world history timeline.
         - Pick at least 10 of the most important events if possible.
         - Keep descriptions concise and understandable.
-        - Set "expandable" to true if the sub-event is itself a significant historical topic, battle, or campaign that has its own detailed history (e.g. a major battle within a war), otherwise set it to false.
+        - Set "expandable" to true if the sub-event is itself a significant historical topic, battle, or campaign that has its own detailed history (e.g. a major battle within a war), otherwise set it to false. If the event is a war, set "expandable" to true for the main war event.
 
         Here is link of the wikipedia article to use
         {url}"""

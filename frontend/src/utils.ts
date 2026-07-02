@@ -34,7 +34,11 @@ export function formatEventDate(
 ): string | null {
   if (!dateString) return null;
   try {
-    const date = new Date(dateString);
+    // Treat date-only strings as calendar dates, not UTC instants, so they
+    // don't shift backward a day in local time zones.
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString)
+      ? new Date(`${dateString}T12:00:00`)
+      : new Date(dateString);
     return date.toLocaleDateString("en-US", {
       year: "numeric",
       month: "long",
@@ -126,4 +130,52 @@ export function countOverlappingYears(
     if (yearsA.has(y)) overlap++;
   }
   return overlap;
+}
+
+export interface MapPoint {
+  lat: number;
+  lon: number;
+  label: string;
+  key: string;
+}
+
+export interface MapFocus {
+  center: [number, number];
+  zoom: number;
+}
+
+export const DEFAULT_ENTITY_CENTERS: Record<string, MapFocus> = {
+  "roman empire": { center: [41.9, 12.5], zoom: 4 },
+  "han dynasty": { center: [34.3, 108.9], zoom: 4 },
+  "ottoman empire": { center: [39.0, 35.0], zoom: 4 },
+  "ming dynasty": { center: [34.5, 108.0], zoom: 4 },
+  "ancient egypt": { center: [26.8, 30.8], zoom: 5 },
+  mesopotamia: { center: [33.0, 44.0], zoom: 5 },
+  india: { center: [22.5, 79.0], zoom: 4 },
+  france: { center: [46.2, 2.2], zoom: 5 },
+  usa: { center: [39.8, -98.6], zoom: 4 },
+  "united states": { center: [39.8, -98.6], zoom: 4 },
+  "british empire": { center: [54.0, -2.0], zoom: 3 },
+};
+
+export function getDefaultMapFocus(entityName: string): MapFocus {
+  const key = entityName.trim().toLowerCase();
+  return DEFAULT_ENTITY_CENTERS[key] ?? { center: [20, 0], zoom: 4 };
+}
+
+export function getEventLocationKey(event: HistoricalEvent): string | null {
+  if (
+    typeof event.latitude === "number" &&
+    typeof event.longitude === "number" &&
+    Number.isFinite(event.latitude) &&
+    Number.isFinite(event.longitude)
+  ) {
+    return `${event.latitude.toFixed(4)},${event.longitude.toFixed(4)}`;
+  }
+
+  if (event.location?.trim()) {
+    return event.location.trim().toLowerCase();
+  }
+
+  return null;
 }

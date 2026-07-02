@@ -25,7 +25,7 @@ export function SearchSection({ onCompare, isLoading }: SearchSectionProps) {
   return (
     <section className="search-section">
       <div className="search-card">
-        <h2>Compare two civilizations</h2>
+        <h2>Compare Two Civilizations</h2>
         <p className="search-desc">
           Enter any historical entity — empire, dynasty, country, or civilization
           — and explore how their histories overlap on a shared timeline.
@@ -39,7 +39,7 @@ export function SearchSection({ onCompare, isLoading }: SearchSectionProps) {
                 type="text"
                 id="country-1"
                 name="country_1"
-                placeholder="e.g. Roman Empire"
+                placeholder="e.g. USA"
                 required
                 autoComplete="off"
                 value={country1}
@@ -57,7 +57,7 @@ export function SearchSection({ onCompare, isLoading }: SearchSectionProps) {
                 type="text"
                 id="country-2"
                 name="country_2"
-                placeholder="e.g. Han Dynasty"
+                placeholder="e.g. India"
                 required
                 autoComplete="off"
                 value={country2}

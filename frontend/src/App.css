@@ -22,6 +22,7 @@
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
   --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ── Reset & base ────────────────────────────────────────────────── */
@@ -109,7 +110,7 @@ body {
 
 /* ── Main layout ─────────────────────────────────────────────────── */
 main {
-  max-width: 1100px;
+  max-width: none;
   margin: 0 auto;
   padding: 2rem 1.5rem 4rem;
 }
@@ -369,6 +370,19 @@ main {
 /* ── Timeline section ────────────────────────────────────────────── */
 .timeline-section {
   animation: fadeUp 0.5s ease both;
+  width: 100%;
+}
+
+.timeline-layout {
+  display: block;
+}
+
+.timeline-map-panel {
+  display: none;
+}
+
+.timeline-center {
+  min-width: 0;
 }
 
 .timeline-header {
@@ -452,6 +466,7 @@ main {
   text-align: center;
   font-size: 0.8125rem;
   color: var(--ink-muted);
+  transition: color var(--transition);
 }
 
 .stat-divider {
@@ -468,6 +483,119 @@ main {
   color: var(--ink-muted);
   margin-bottom: 1rem;
   animation: bounce 2s ease infinite;
+}
+
+.timeline-map-shell {
+  height: 50%;
+  min-height: 72vh;
+  background:
+    radial-gradient(circle at top, rgba(255, 255, 255, 0.06), transparent 32%),
+    linear-gradient(180deg, rgba(12, 10, 8, 0.98), rgba(24, 18, 14, 0.98));
+  border: 1px solid rgba(212, 196, 170, 0.18);
+  border-radius: calc(var(--radius) + 6px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.timeline-map-header {
+  padding: 1rem 1rem 0.75rem;
+  border-bottom: 1px solid rgba(212, 196, 170, 0.12);
+}
+
+.timeline-map-kicker {
+  display: block;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--gold-pale);
+  margin-bottom: 0.25rem;
+}
+
+.timeline-map-header h3 {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  color: #f4ede3;
+}
+
+.timeline-map {
+  flex: 1;
+  min-height: 48rem;
+  background: #111;
+}
+
+.timeline-map-caption {
+  padding: 0.75rem 1rem 1rem;
+  color: rgba(244, 237, 227, 0.72);
+  font-size: 0.75rem;
+  border-top: 1px solid rgba(212, 196, 170, 0.12);
+}
+
+.timeline-map-tooltip {
+  background: rgba(18, 14, 11, 0.94);
+  color: var(--parchment);
+  border: 1px solid rgba(212, 196, 170, 0.2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font-family: var(--font-body);
+}
+
+.timeline-map-pin {
+  background: transparent;
+  border: none;
+  width: 24px !important;
+  height: 24px !important;
+}
+
+.timeline-map-pin-wrap {
+  position: relative;
+  width: 24px;
+  height: 24px;
+}
+
+.timeline-map-pin-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--gold-light);
+  border: 2px solid #fff2c8;
+  box-shadow: 0 0 0 3px rgba(212, 168, 67, 0.16);
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+
+.timeline-map-pin-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(212, 168, 67, 0.22);
+  transform: translate(-50%, -50%);
+  animation: pinPulse 1.8s ease-in-out infinite;
+  z-index: 1;
+}
+
+.timeline-map .leaflet-marker-icon {
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35));
+}
+
+.leaflet-container {
+  background: #111;
+  font-family: var(--font-body);
+}
+
+.timeline-map .leaflet-tile-pane {
+  filter: saturate(0.62) brightness(0.72) contrast(0.92);
+}
+
+.leaflet-control-attribution {
+  background: rgba(12, 10, 8, 0.72) !important;
+  color: rgba(244, 237, 227, 0.6) !important;
 }
 
 .scroll-arrow {
@@ -505,7 +633,7 @@ main {
   margin-bottom: 0.5rem;
   position: relative;
   opacity: 0;
-  animation: rowIn 0.4s ease forwards;
+  animation: rowIn 0.55s var(--transition-slow) forwards;
 }
 
 .timeline-row.overlap-row {
@@ -519,10 +647,16 @@ main {
   border-radius: var(--radius);
   padding: 0.5rem 0;
   margin-bottom: 0.75rem;
+  background-size: 200% 100%;
+  animation-name: rowIn, colorDrift;
+  animation-duration: 0.55s, 12s;
+  animation-timing-function: var(--transition-slow), ease-in-out;
+  animation-fill-mode: forwards, both;
+  animation-iteration-count: 1, infinite;
 }
 
 .timeline-row.overlap-row::before {
-  content: "Same era";
+  content: "Same year";
   position: absolute;
   top: -0.625rem;
   left: 50%;
@@ -549,6 +683,7 @@ main {
   border: 2px solid var(--spine);
   border-radius: 999px;
   white-space: nowrap;
+  animation: markerPulse 0.55s var(--transition-slow) both;
 }
 
 .year-label {
@@ -594,13 +729,19 @@ main {
   cursor: default;
   transition:
     box-shadow var(--transition),
-    transform var(--transition);
+    transform var(--transition),
+    border-color var(--transition),
+    background-color var(--transition),
+    color var(--transition);
   position: relative;
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  animation: cardIn 0.55s var(--transition-slow) forwards;
 }
 
 .event-card:hover {
   box-shadow: 0 4px 16px var(--shadow);
-  transform: translateY(-1px);
+  transform: translateY(-2px) scale(1.005);
 }
 
 .event-card.entity-a {
@@ -609,6 +750,11 @@ main {
 
 .event-card.entity-b {
   border-right: 3px solid var(--entity-b);
+}
+
+.event-card.entity-a,
+.event-card.entity-b {
+  background-color: white;
 }
 
 .events-col.left .event-card {
@@ -803,6 +949,63 @@ main {
   }
 }
 
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes colorDrift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes markerPulse {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes subEventGlow {
+  0%,
+  100% {
+    background-color: #faf6ef;
+  }
+  50% {
+    background-color: #f7efe0;
+  }
+}
+
+@keyframes pinPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.8);
+    opacity: 0.55;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.25);
+    opacity: 0;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -816,6 +1019,20 @@ main {
   }
   50% {
     transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -995,6 +1212,61 @@ main {
   }
 }
 
+@media (min-width: 1024px) {
+  main {
+    padding-left: clamp(1rem, 2vw, 2rem);
+    padding-right: clamp(1rem, 2vw, 2rem);
+  }
+
+  .timeline-layout {
+    position: relative;
+  }
+
+  .timeline-map-panel {
+    display: block !important;
+    position: fixed !important;
+    bottom: 0;
+    width: min(30vw, 420px);
+    height: 50vh;
+    z-index: 999;
+    pointer-events: auto;
+  }
+
+  .timeline-map-panel-left {
+    left: 0;
+  }
+
+  .timeline-map-panel-right {
+    right: 0;
+  }
+
+  .timeline-center {
+    width: min(100%, calc(100vw - (2 * min(30vw, 420px)) - 3rem));
+    margin: 0 auto;
+    padding-bottom: calc(50vh + 2rem);
+    position: relative;
+    z-index: 1;
+  }
+
+  .timeline-map {
+    min-height: 0;
+  }
+
+  .timeline-map-shell {
+    min-height: 100%;
+    height: 100%;
+    border-radius: 0;
+    border-top-left-radius: var(--radius);
+    border-top-right-radius: var(--radius);
+  }
+}
+
+@media (max-width: 1023px) {
+  .timeline-map-panel {
+    display: none !important;
+  }
+}
+
 @media (max-width: 480px) {
   .search-card,
   .loading-card,
@@ -1154,6 +1426,11 @@ main {
   background: #faf6ef;
   position: relative;
   overflow: hidden;
+  animation-name: cardIn, subEventGlow;
+  animation-duration: 0.55s, 10s;
+  animation-timing-function: var(--transition-slow), ease-in-out;
+  animation-fill-mode: forwards, both;
+  animation-iteration-count: 1, infinite;
 }
 
 .sub-event-banner {
@@ -1168,6 +1445,7 @@ main {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
+  transition: background-color var(--transition), color var(--transition);
 }
 
 .events-col.left .sub-event-banner {

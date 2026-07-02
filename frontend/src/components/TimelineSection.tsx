@@ -9,6 +9,7 @@ import {
   sortEvents,
 } from "../utils";
 import { TimelineLegend } from "./TimelineLegend";
+import { TimelineMap } from "./TimelineMap";
 import { TimelineRow } from "./TimelineRow";
 
 interface TimelineSectionProps {
@@ -18,15 +19,21 @@ interface TimelineSectionProps {
   expandingEventKey?: string | null;
 }
 
-export function TimelineSection({ 
-  events, 
-  entities, 
+export function TimelineSection({
+  events,
+  entities,
   onBlowupEvent,
-  expandingEventKey 
+  expandingEventKey,
 }: TimelineSectionProps) {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [importanceFilter, setImportanceFilter] = useState("all");
   const [showScrollHint, setShowScrollHint] = useState(true);
+  const [hoveredLeftEventKey, setHoveredLeftEventKey] = useState<string | null>(
+    null,
+  );
+  const [hoveredRightEventKey, setHoveredRightEventKey] = useState<
+    string | null
+  >(null);
 
   const { displayA, displayB, keyA, keyB } = entities;
 
@@ -71,119 +78,150 @@ export function TimelineSection({
     };
   }, [filtered, keyA, keyB, displayA, displayB]);
 
+  const leftEvents = filtered.filter(
+    (e) => getEntitySide(e.country, keyA, keyB, displayA, displayB) === "a",
+  );
+  const rightEvents = filtered.filter(
+    (e) => getEntitySide(e.country, keyA, keyB, displayA, displayB) === "b",
+  );
+
   return (
     <section className="timeline-section">
-      <div className="timeline-header">
-        <div className="timeline-titles">
-          <div className="entity-title entity-left">
-            <span className="entity-dot entity-dot-left" />
-            <h2>{displayA}</h2>
+      <div className="timeline-layout">
+        <TimelineMap
+          entityName={displayA}
+          events={leftEvents}
+          activeEventKey={hoveredLeftEventKey}
+          side="left"
+        />
+
+        <div className="timeline-center">
+          <div className="timeline-header">
+            <div className="timeline-titles">
+              <div className="entity-title entity-left">
+                <span className="entity-dot entity-dot-left" />
+                <h2>{displayA}</h2>
+              </div>
+
+              <div className="timeline-controls">
+                <div className="filter-group">
+                  <label htmlFor="category-filter">Filter</label>
+                  <select
+                    id="category-filter"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                  >
+                    <option value="all">All categories</option>
+                    <option value="war">War</option>
+                    <option value="politics">Politics</option>
+                    <option value="economy">Economy</option>
+                    <option value="culture">Culture</option>
+                    <option value="technology">Technology</option>
+                    <option value="religion">Religion</option>
+                    <option value="society">Society</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div className="filter-group">
+                  <label htmlFor="importance-filter">Importance</label>
+                  <select
+                    id="importance-filter"
+                    value={importanceFilter}
+                    onChange={(e) => setImportanceFilter(e.target.value)}
+                  >
+                    <option value="all">All events</option>
+                    <option value="major">Major only</option>
+                    <option value="medium">Medium &amp; above</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="entity-title entity-right">
+                <span className="entity-dot entity-dot-right" />
+                <h2>{displayB}</h2>
+              </div>
+            </div>
+
+            <div className="timeline-stats">
+              <span>{stats.range}</span>
+              <span className="stat-divider">·</span>
+              <span>{stats.count}</span>
+              <span className="stat-divider">·</span>
+              <span>
+                {stats.overlap} year{stats.overlap !== 1 ? "s" : ""} with
+                events in both civilizations
+              </span>
+            </div>
           </div>
 
-          <div className="timeline-controls">
-            <div className="filter-group">
-              <label htmlFor="category-filter">Filter</label>
-              <select
-                id="category-filter"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-              >
-                <option value="all">All categories</option>
-                <option value="war">War</option>
-                <option value="politics">Politics</option>
-                <option value="economy">Economy</option>
-                <option value="culture">Culture</option>
-                <option value="technology">Technology</option>
-                <option value="religion">Religion</option>
-                <option value="society">Society</option>
-                <option value="other">Other</option>
-              </select>
+          {groups.length >= 4 && showScrollHint && (
+            <div className="timeline-scroll-hint">
+              <span>Scroll to explore</span>
+              <span className="scroll-arrow">↓</span>
             </div>
-            <div className="filter-group">
-              <label htmlFor="importance-filter">Importance</label>
-              <select
-                id="importance-filter"
-                value={importanceFilter}
-                onChange={(e) => setImportanceFilter(e.target.value)}
+          )}
+
+          <div className="timeline-container">
+            <div className="timeline-spine" />
+            {filtered.length === 0 ? (
+              <p
+                style={{
+                  textAlign: "center",
+                  color: "var(--ink-muted)",
+                  padding: "3rem",
+                }}
               >
-                <option value="all">All events</option>
-                <option value="major">Major only</option>
-                <option value="medium">Medium &amp; above</option>
-              </select>
-            </div>
+                No events match the current filters.
+              </p>
+            ) : (
+              groups.map(([year, yearEvents], index) => {
+                const rowLeftEvents = yearEvents.filter(
+                  (e) =>
+                    getEntitySide(e.country, keyA, keyB, displayA, displayB) ===
+                    "a",
+                );
+                const rowRightEvents = yearEvents.filter(
+                  (e) =>
+                    getEntitySide(e.country, keyA, keyB, displayA, displayB) ===
+                    "b",
+                );
+
+                const prevYear = index > 0 ? groups[index - 1][0] : null;
+                const yearGap = prevYear !== null ? Math.abs(year - prevYear) : 0;
+
+                return (
+            <TimelineRow
+                    key={year}
+                    year={year}
+                    leftEvents={rowLeftEvents}
+                    rightEvents={rowRightEvents}
+                    index={index}
+                    yearGap={yearGap}
+                    onBlowupEvent={onBlowupEvent}
+                    expandingEventKey={expandingEventKey}
+                    onHoverEvent={(event, side) => {
+                      if (!event) return;
+                      const eventKey = `${event.name}-${event.year}`;
+                      if (side === "a") setHoveredLeftEventKey(eventKey);
+                      if (side === "b") setHoveredRightEventKey(eventKey);
+                    }}
+                  />
+                );
+              })
+            )}
           </div>
 
-          <div className="entity-title entity-right">
-            <span className="entity-dot entity-dot-right" />
-            <h2>{displayB}</h2>
-          </div>
+          <TimelineLegend />
         </div>
 
-        <div className="timeline-stats">
-          <span>{stats.range}</span>
-          <span className="stat-divider">·</span>
-          <span>{stats.count}</span>
-          <span className="stat-divider">·</span>
-          <span>
-            {stats.overlap} year{stats.overlap !== 1 ? "s" : ""} with events in
-            both civilizations
-          </span>
-        </div>
+        <TimelineMap
+          entityName={displayB}
+          events={rightEvents}
+          activeEventKey={hoveredRightEventKey}
+          side="right"
+        />
       </div>
 
-      {groups.length >= 4 && showScrollHint && (
-        <div className="timeline-scroll-hint">
-          <span>Scroll to explore</span>
-          <span className="scroll-arrow">↓</span>
-        </div>
-      )}
-
-      <div className="timeline-container">
-        <div className="timeline-spine" />
-        {filtered.length === 0 ? (
-          <p
-            style={{
-              textAlign: "center",
-              color: "var(--ink-muted)",
-              padding: "3rem",
-            }}
-          >
-            No events match the current filters.
-          </p>
-        ) : (
-          groups.map(([year, yearEvents], index) => {
-            const leftEvents = yearEvents.filter(
-              (e) =>
-                getEntitySide(e.country, keyA, keyB, displayA, displayB) ===
-                "a",
-            );
-            const rightEvents = yearEvents.filter(
-              (e) =>
-                getEntitySide(e.country, keyA, keyB, displayA, displayB) ===
-                "b",
-            );
-
-            // Calculate year gap from previous row
-            const prevYear = index > 0 ? groups[index - 1][0] : null;
-            const yearGap = prevYear !== null ? Math.abs(year - prevYear) : 0;
-
-            return (
-              <TimelineRow
-                key={year}
-                year={year}
-                leftEvents={leftEvents}
-                rightEvents={rightEvents}
-                index={index}
-                yearGap={yearGap}
-                onBlowupEvent={onBlowupEvent}
-                expandingEventKey={expandingEventKey}
-              />
-            );
-          })
-        )}
-      </div>
-
-      <TimelineLegend />
     </section>
   );
 }
