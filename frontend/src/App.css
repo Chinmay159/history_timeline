@@ -110,7 +110,7 @@ body {
 
 /* ── Main layout ─────────────────────────────────────────────────── */
 main {
-  max-width: none;
+  max-width: 1150px;
   margin: 0 auto;
   padding: 2rem 1.5rem 4rem;
 }
