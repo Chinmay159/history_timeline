@@ -92,7 +92,6 @@ export function TimelineMap({
       doubleClickZoom: false,
       boxZoom: false,
       keyboard: false,
-      tap: false,
     });
 
     L.tileLayer(tileUrl, {
