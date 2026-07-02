@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { HistoricalEvent } from "../types";
+import { geocodeLocation } from "../api";
 import {
   getDefaultMapFocus,
   getEventLocationKey,
@@ -27,36 +28,6 @@ const tileUrl =
 const tileAttribution =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-async function geocodeLocation(query: string, signal?: AbortSignal) {
-  const url = new URL("https://nominatim.openstreetmap.org/search");
-  url.searchParams.set("q", query);
-  url.searchParams.set("format", "jsonv2");
-  url.searchParams.set("limit", "1");
-
-  const response = await fetch(url.toString(), {
-    signal,
-    headers: {
-      Accept: "application/json",
-    },
-  });
-
-  if (!response.ok) return null;
-  const data = (await response.json()) as Array<{
-    lat: string;
-    lon: string;
-    display_name: string;
-  }>;
-
-  const first = data[0];
-  if (!first) return null;
-
-  return {
-    lat: Number(first.lat),
-    lon: Number(first.lon),
-    label: first.display_name,
-  };
-}
-
 export function TimelineMap({
   entityName,
   events,
@@ -66,6 +37,9 @@ export function TimelineMap({
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const geocodeCacheRef = useRef(new Map<string, { lat: number; lon: number; label: string }>());
+  const requestSeqRef = useRef(0);
+  const lastResolvedPointRef = useRef<MapPoint | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [activePoint, setActivePoint] = useState<GeoResult | null>(null);
 
@@ -113,6 +87,12 @@ export function TimelineMap({
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    const requestSeq = ++requestSeqRef.current;
+
+    function commitPoint(point: MapPoint, source: GeoResult["source"]) {
+      lastResolvedPointRef.current = point;
+      setActivePoint({ point, source });
+    }
 
     async function resolveActive() {
       if (!activeEventKey) {
@@ -131,60 +111,103 @@ export function TimelineMap({
         Number.isFinite(event.latitude) &&
         Number.isFinite(event.longitude)
       ) {
-        setActivePoint({
-          point: {
+        commitPoint(
+          {
             lat: event.latitude,
             lon: event.longitude,
             label: event.location ?? event.name,
             key: `${event.latitude.toFixed(4)},${event.longitude.toFixed(4)}`,
           },
-          source: "event",
-        });
+          "event",
+        );
         return;
       }
 
       const location = event.location?.trim();
       if (!location) {
-        setActivePoint({
-          point: {
-            lat: defaultFocus.center[0],
-            lon: defaultFocus.center[1],
-            label: entityName,
-            key: `default:${entityName}`,
-          },
-          source: "default",
+        const fallbackPoint: MapPoint = {
+          lat: defaultFocus.center[0],
+          lon: defaultFocus.center[1],
+          label: event.name,
+          key: `default:${event.name}-${event.year}`,
+        };
+        console.debug("[TimelineMap] Missing event location; using default focus", {
+          side,
+          event: event.name,
+          year: event.year,
         });
+        commitPoint(fallbackPoint, "default");
         return;
       }
 
       const cached = locationIndex.get(location.toLowerCase());
       const query = cached?.location?.trim() ?? location;
-      const geocoded = await geocodeLocation(query, controller.signal);
+      const cachedGeocode = geocodeCacheRef.current.get(query.toLowerCase());
+      if (cachedGeocode) {
+        if (requestSeq === requestSeqRef.current && !cancelled) {
+          commitPoint(
+            {
+              lat: cachedGeocode.lat,
+              lon: cachedGeocode.lon,
+              label: cachedGeocode.label,
+              key: query.toLowerCase(),
+            },
+            "location",
+          );
+        }
+        return;
+      }
 
-      if (cancelled) return;
+      let geocoded: { lat: number; lon: number; label: string } | null = null;
+      try {
+        geocoded = await geocodeLocation(query);
+      } catch (error) {
+        geocoded = null;
+        console.warn("[TimelineMap] /geocode request failed", {
+          side,
+          event: event.name,
+          location,
+          query,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+
+      if (cancelled || requestSeq !== requestSeqRef.current) return;
 
       if (geocoded) {
-        setActivePoint({
-          point: {
+        geocodeCacheRef.current.set(query.toLowerCase(), geocoded);
+        commitPoint(
+          {
             lat: geocoded.lat,
             lon: geocoded.lon,
             label: geocoded.label,
             key: location.toLowerCase(),
           },
-          source: "location",
-        });
+          "location",
+        );
         return;
       }
 
-      setActivePoint({
-        point: {
+      console.warn("[TimelineMap] Could not geocode hover location; keeping last point if available", {
+        side,
+        event: event.name,
+        location,
+        query,
+      });
+
+      if (lastResolvedPointRef.current) {
+        return;
+      }
+
+      commitPoint(
+        {
           lat: defaultFocus.center[0],
           lon: defaultFocus.center[1],
           label: entityName,
           key: `default:${entityName}`,
         },
-        source: "default",
-      });
+        "default",
+      );
     }
 
     resolveActive();
@@ -201,9 +224,15 @@ export function TimelineMap({
     if (!map || !mapReady || !point) return;
 
     const latLng = L.latLng(point.lat, point.lon);
-    map.flyTo(latLng, point.key.startsWith("default:") ? defaultFocus.zoom : Math.max(map.getZoom(), 5), {
+    const zoom = point.key.startsWith("default:")
+      ? defaultFocus.zoom
+      : Math.max(defaultFocus.zoom + 1, 5);
+
+    map.stop();
+    map.invalidateSize();
+    map.setView(latLng, zoom, {
       animate: true,
-      duration: 0.9,
+      duration: 0.45,
     });
 
     if (markerRef.current) {

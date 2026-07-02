@@ -1,4 +1,4 @@
-from typing import Optional, List, Literal
+from typing import Optional, List, Literal, Dict, Union
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 import os
@@ -9,6 +9,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pathlib import Path
 from datetime import date
+from urllib.parse import quote_plus
+from urllib.request import Request, urlopen
+import json
 
 load_dotenv()
 
@@ -20,6 +23,19 @@ url = os.getenv("WIKIDATA_URL")
 gemini_key = os.getenv("GEMINI_API_KEY")
 
 client = genai.Client(api_key=gemini_key)
+
+
+def is_gemini_503_error(err: Exception) -> bool:
+    status_code = getattr(err, "status_code", None)
+    if status_code == 503:
+        return True
+
+    response = getattr(err, "response", None)
+    if response is not None and getattr(response, "status_code", None) == 503:
+        return True
+
+    message = str(err).lower()
+    return "503" in message or "service unavailable" in message or "overloaded" in message
 
 def build_countries_list(country_list):
     altered_country_list = []
@@ -67,6 +83,7 @@ origins = ["http://localhost:5173",
            "https://history-timeline-dv7.pages.dev",]
 
 app = FastAPI()
+geocode_cache: Dict[str, Optional[Dict[str, Union[str, float]]]] = {}
 
 app.add_middleware(
     CORSMiddleware,
@@ -75,6 +92,53 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/geocode")
+def geocode(query: str):
+    cleaned_query = query.strip()
+    if not cleaned_query:
+        raise HTTPException(status_code=400, detail="Query is required")
+
+    cache_key = cleaned_query.lower()
+    if cache_key in geocode_cache:
+        cached = geocode_cache[cache_key]
+        if cached is None:
+            raise HTTPException(status_code=404, detail="No location found")
+        return cached
+
+    url = (
+        "https://nominatim.openstreetmap.org/search"
+        f"?q={quote_plus(cleaned_query)}&format=jsonv2&limit=1"
+    )
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            # Nominatim asks for a clear identifying user agent.
+            "User-Agent": "history-timeline-app/1.0",
+        },
+    )
+
+    try:
+        with urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        geocode_cache[cache_key] = None
+        raise HTTPException(status_code=502, detail="Location lookup failed")
+
+    first = payload[0] if payload else None
+    if not first:
+        geocode_cache[cache_key] = None
+        raise HTTPException(status_code=404, detail="No location found")
+
+    result = {
+        "lat": float(first["lat"]),
+        "lon": float(first["lon"]),
+        "label": first.get("display_name", cleaned_query),
+    }
+    geocode_cache[cache_key] = result
+    return result
 
 @app.get("/")
 def read_root():
@@ -116,14 +180,19 @@ def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
 
             Input: {country}
             """
-        validation_response = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=validation_prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_json_schema": ValidationResponse.model_json_schema(),
-            },
-        )
+        try:
+            validation_response = client.models.generate_content(
+                model="gemini-3.1-flash-lite",
+                contents=validation_prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_json_schema": ValidationResponse.model_json_schema(),
+                },
+            )
+        except Exception as err:
+            if is_gemini_503_error(err):
+                return {"error": "The servers are busy. Please try again later."}
+            raise
         is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
         if is_historical == "NO":
             return {"error": f"{country} is not a country, empire, civilization, or region."}
@@ -163,14 +232,19 @@ def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
             Here is link of the wikipedia article to use
             https://en.wikipedia.org/wiki/{country}
             """
-        response = client.models.generate_content(
-            model="gemini-3.1-flash-lite",
-            contents=prompt,
-            config={
-                "response_mime_type": "application/json",
-                "response_json_schema": Events.model_json_schema(),
-            },
-        )
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.1-flash-lite",
+                contents=prompt,
+                config={
+                    "response_mime_type": "application/json",
+                    "response_json_schema": Events.model_json_schema(),
+                },
+            )
+        except Exception as err:
+            if is_gemini_503_error(err):
+                return {"error": "The servers are busy. Please try again later."}
+            raise
         events = Events.model_validate_json(response.text)
         for e in events.events:
             total_events.append({
@@ -213,14 +287,19 @@ def blowup_event(event = Form(...)):
 
         Input: {event}
         """
-    validation_response = client.models.generate_content(
-        model="gemini-3.1-flash-lite",
-        contents=validation_prompt,
-        config={
-            "response_mime_type": "application/json",
-            "response_json_schema": ValidationResponse.model_json_schema(),
-        },
-    )
+    try:
+        validation_response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=validation_prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": ValidationResponse.model_json_schema(),
+            },
+        )
+    except Exception as err:
+        if is_gemini_503_error(err):
+            return {"error": "The servers are busy. Please try again later."}
+        raise
     is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
     if is_historical == "NO":
         return {"error": f"{event} is not a country, empire, civilization, or region."}
@@ -259,14 +338,19 @@ def blowup_event(event = Form(...)):
         Here is link of the wikipedia article to use
         {url}"""
     
-    response = client.models.generate_content(
-        model="gemini-3.1-flash-lite",
-        contents=prompt,
-        config={
-            "response_mime_type": "application/json",
-            "response_json_schema": BlowupEvents.model_json_schema(),
-        },
-    )
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": BlowupEvents.model_json_schema(),
+            },
+        )
+    except Exception as err:
+        if is_gemini_503_error(err):
+            return {"error": "The servers are busy. Please try again later."}
+        raise
     try:
         events = BlowupEvents.model_validate_json(response.text)
         return {"events": events.events}
@@ -289,4 +373,3 @@ if FRONTEND_DIR.exists():
         if favicon_path.exists():
             return FileResponse(favicon_path)
         return FileResponse(FRONTEND_DIR / "index.html")
-
