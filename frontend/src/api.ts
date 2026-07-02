@@ -62,3 +62,20 @@ export async function blowupEvent(
 
   return response.json();
 }
+
+export async function geocodeLocation(
+  query: string,
+): Promise<{ lat: number; lon: number; label: string }> {
+  const response = await fetch(
+    apiUrl(`/geocode?query=${encodeURIComponent(query)}`),
+  );
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(
+      `geocode ${response.status} ${response.statusText}: ${text || "no body"}`,
+    );
+  }
+
+  return response.json();
+}
