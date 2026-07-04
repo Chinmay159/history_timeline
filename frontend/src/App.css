@@ -786,6 +786,7 @@ main {
   color: var(--ink);
   min-width: 0;
   overflow-wrap: anywhere;
+  margin-bottom: 0.375rem;
 }
 
 .event-badges {

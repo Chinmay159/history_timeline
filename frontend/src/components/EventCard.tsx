@@ -74,7 +74,6 @@ export function EventCard({
         </div>
       )}
       <div className="event-card-header">
-        <h3 className="event-name">{event.name}</h3>
         <div className="event-badges">
           <span className={`badge badge-category cat-${event.category}`}>
             {catLabel}
@@ -84,6 +83,7 @@ export function EventCard({
           </span>
         </div>
       </div>
+      <h3 className="event-name">{event.name}</h3>
       <div className="event-country" aria-label={`Belongs to ${event.country}`}>
         <span className="event-country-label">Country:</span>
         <span className="event-country-value"><strong>{titleCaseName(event.country)}</strong></span>
