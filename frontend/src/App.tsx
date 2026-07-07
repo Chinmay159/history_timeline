@@ -75,6 +75,12 @@ function App() {
                 setView("error");
               }
             },
+            onError: (message) => {
+              setStreamMessage("");
+              setIsLoading(false);
+              setErrorMessage(message);
+              setView("error");
+            },
           },
           controller.signal,
         );

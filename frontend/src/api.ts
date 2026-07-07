@@ -51,6 +51,7 @@ export async function streamTimeline(
     onStatus?: (status: { phase?: string; cached?: boolean }) => void;
     onEvent?: (event: HistoricalEvent) => void;
     onDone?: (payload: { cached?: boolean }) => void;
+    onError?: (message: string) => void;
   },
   signal?: AbortSignal,
 ): Promise<void> {
@@ -103,6 +104,11 @@ export async function streamTimeline(
     }
     if (eventType === "done") {
       handlers.onDone?.(payload as { cached?: boolean });
+      return;
+    }
+    if (eventType === "error") {
+      const message = typeof payload.message === "string" ? payload.message : "Request failed.";
+      handlers.onError?.(message);
     }
   };
 

@@ -199,34 +199,42 @@ def sse_message(event_type: str, payload: Dict) -> str:
 
 def stream_timeline_for_pair(country_1: str, country_2: str):
     key = pair_cache_key(country_1, country_2)
-    cached = timeline_cache.get(key)
-    if cached and "events" in cached:
-        yield sse_message("status", {"phase": "cached"})
-        for event in cached["events"]:
-            yield sse_message("event", event)
-        yield sse_message("done", {"cached": True})
-        return
-
-    yield sse_message("status", {"phase": "validating"})
-    for country in [country_1, country_2]:
-        validate_entry(country)
-
-    yield sse_message("status", {"phase": "generating"})
-
-    total_events = []
-    with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = {
-            executor.submit(generate_events_for_country, country_1): country_1,
-            executor.submit(generate_events_for_country, country_2): country_2,
-        }
-        for future in as_completed(futures):
-            events = future.result()
-            total_events.extend(events)
-            for event in events:
+    try:
+        cached = timeline_cache.get(key)
+        if cached and "events" in cached:
+            yield sse_message("status", {"phase": "cached"})
+            for event in cached["events"]:
                 yield sse_message("event", event)
+            yield sse_message("done", {"cached": True})
+            return
 
-    timeline_cache[key] = {"events": total_events}
-    yield sse_message("done", {"cached": False})
+        yield sse_message("status", {"phase": "validating"})
+        for country in [country_1, country_2]:
+            validate_entry(country)
+
+        yield sse_message("status", {"phase": "generating"})
+
+        total_events = []
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = {
+                executor.submit(generate_events_for_country, country_1): country_1,
+                executor.submit(generate_events_for_country, country_2): country_2,
+            }
+            for future in as_completed(futures):
+                events = future.result()
+                total_events.extend(events)
+                for event in events:
+                    yield sse_message("event", event)
+
+        timeline_cache[key] = {"events": total_events}
+        yield sse_message("done", {"cached": False})
+    except HTTPException as err:
+        yield sse_message(
+            "error",
+            {"message": err.detail if isinstance(err.detail, str) else "Request failed."},
+        )
+    except Exception as err:
+        yield sse_message("error", {"message": str(err) or "Request failed."})
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
