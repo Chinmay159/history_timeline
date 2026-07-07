@@ -16,14 +16,16 @@ interface TimelineSectionProps {
   events: HistoricalEvent[];
   entities: EntityPair;
   onBlowupEvent?: (event: HistoricalEvent) => void;
-  expandingEventKey?: string | null;
+  loadingEventKeys?: string[];
+  streamMessage?: string | null;
 }
 
 export function TimelineSection({
   events,
   entities,
   onBlowupEvent,
-  expandingEventKey,
+  loadingEventKeys,
+  streamMessage,
 }: TimelineSectionProps) {
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [importanceFilter, setImportanceFilter] = useState("all");
@@ -163,6 +165,17 @@ export function TimelineSection({
 
           <div className="timeline-container">
             <div className="timeline-spine" />
+            {streamMessage && (
+              <p
+                style={{
+                  textAlign: "center",
+                  color: "var(--ink-muted)",
+                  padding: "0 3rem 1.5rem",
+                }}
+              >
+                {streamMessage}
+              </p>
+            )}
             {filtered.length === 0 ? (
               <p
                 style={{
@@ -198,7 +211,7 @@ export function TimelineSection({
                     index={index}
                     yearGap={yearGap}
                     onBlowupEvent={onBlowupEvent}
-                    expandingEventKey={expandingEventKey}
+                    loadingEventKeys={loadingEventKeys}
                     onHoverEvent={(event, side) => {
                       if (!event) return;
                       const eventKey = `${event.name}-${event.year}`;

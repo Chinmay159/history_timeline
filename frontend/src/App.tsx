@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { fetchTimeline, blowupEvent } from "./api";
+import { useCallback, useRef, useState } from "react";
+import { blowupEvent, streamTimeline } from "./api";
 import { ErrorSection } from "./components/ErrorSection";
 import { Header } from "./components/Header";
 import { LoadingSection } from "./components/LoadingSection";
@@ -13,12 +13,11 @@ function App() {
   const [view, setView] = useState<View>("search");
   const [events, setEvents] = useState<HistoricalEvent[]>([]);
   const [entities, setEntities] = useState<EntityPair | null>(null);
-  const [loadingMessage, setLoadingMessage] = useState("");
+  const [streamMessage, setStreamMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const [expandingEventKey, setExpandingEventKey] = useState<string | null>(
-    null,
-  );
+  const [loadingEventKeys, setLoadingEventKeys] = useState<string[]>([]);
+  const hasReceivedStreamEvent = useRef(false);
 
   const handleCompare = useCallback(
     async (country1: string, country2: string) => {
@@ -26,33 +25,66 @@ function App() {
       const displayB = country2.trim();
 
       setIsLoading(true);
+      setStreamMessage("Starting generation…");
+      setErrorMessage("");
+      setLoadingEventKeys([]);
+      hasReceivedStreamEvent.current = false;
+      setEvents([]);
+      setEntities({
+        displayA,
+        displayB,
+        keyA: normalizeKey(displayA),
+        keyB: normalizeKey(displayB),
+      });
       setView("loading");
-      setLoadingMessage(`Gathering events for ${displayA} and ${displayB}…`);
+
+      const controller = new AbortController();
 
       try {
-        const data = await fetchTimeline(displayA, displayB);
-        const fetched = data.events ?? [];
-
-        if (fetched.length === 0) {
-          throw new Error(
-            "No events were returned. Try different entity names that match Wikipedia article titles.",
-          );
-        }
-
-        setEvents(fetched);
-        setEntities({
+        await streamTimeline(
           displayA,
           displayB,
-          keyA: normalizeKey(displayA),
-          keyB: normalizeKey(displayB),
-        });
-        setView("timeline");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+          {
+            onStatus: (status) => {
+              if (status.phase === "cached") {
+                setStreamMessage("Loaded from cache.");
+              } else if (status.phase === "validating") {
+                setStreamMessage("Validating entities…");
+              } else if (status.phase === "generating") {
+                setStreamMessage("Generating events…");
+              }
+            },
+            onEvent: (event) => {
+              hasReceivedStreamEvent.current = true;
+              setEvents((prev) => {
+                const next = [...prev, event];
+                next.sort((a, b) => a.year - b.year);
+                return next;
+              });
+              setStreamMessage("Generating events…");
+              setView("timeline");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            },
+            onDone: () => {
+              setStreamMessage("");
+              setIsLoading(false);
+              if (!hasReceivedStreamEvent.current) {
+                setErrorMessage(
+                  "No events were returned. Try different entity names that match Wikipedia article titles.",
+                );
+                setView("error");
+              }
+            },
+          },
+          controller.signal,
+        );
       } catch (err) {
+        if (controller.signal.aborted) return;
         setErrorMessage(
           err instanceof Error ? err.message : "An unexpected error occurred.",
         );
         setView("error");
+        setIsLoading(false);
       } finally {
         setIsLoading(false);
       }
@@ -72,9 +104,11 @@ function App() {
       }
 
       const eventKey = `${event.name}-${event.year}`;
-      setExpandingEventKey(eventKey);
+      setLoadingEventKeys((prev) =>
+        prev.includes(eventKey) ? prev : [...prev, eventKey],
+      );
       setIsLoading(true);
-      setLoadingMessage(`Digging deeper into ${event.name}…`);
+      setStreamMessage(`Digging deeper into ${event.name}…`);
 
       (async () => {
         try {
@@ -126,7 +160,10 @@ function App() {
               : "An unexpected error occurred.",
           );
         } finally {
-          setExpandingEventKey(null);
+          setLoadingEventKeys((prev) =>
+            prev.filter((key) => key !== eventKey),
+          );
+          setStreamMessage("");
           setIsLoading(false);
         }
       })();
@@ -137,6 +174,10 @@ function App() {
   function handleNewComparison() {
     setEvents([]);
     setEntities(null);
+    setLoadingEventKeys([]);
+    setStreamMessage("");
+    setIsLoading(false);
+    hasReceivedStreamEvent.current = false;
     setView("search");
   }
 
@@ -149,7 +190,7 @@ function App() {
         {view === "search" && (
           <SearchSection onCompare={handleCompare} isLoading={isLoading} />
         )}
-        {view === "loading" && <LoadingSection message={loadingMessage} />}
+        {view === "loading" && <LoadingSection message={streamMessage} />}
         {view === "error" && (
           <ErrorSection
             message={errorMessage}
@@ -161,7 +202,8 @@ function App() {
             events={events}
             entities={entities}
             onBlowupEvent={handleBlowupEvent}
-            expandingEventKey={expandingEventKey}
+            loadingEventKeys={loadingEventKeys}
+            streamMessage={streamMessage}
           />
         )}
       </main>

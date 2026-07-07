@@ -131,11 +131,6 @@ export function TimelineMap({
           label: event.name,
           key: `default:${event.name}-${event.year}`,
         };
-        console.debug("[TimelineMap] Missing event location; using default focus", {
-          side,
-          event: event.name,
-          year: event.year,
-        });
         commitPoint(fallbackPoint, "default");
         return;
       }
@@ -187,13 +182,6 @@ export function TimelineMap({
         );
         return;
       }
-
-      console.warn("[TimelineMap] Could not geocode hover location; keeping last point if available", {
-        side,
-        event: event.name,
-        location,
-        query,
-      });
 
       if (lastResolvedPointRef.current) {
         return;

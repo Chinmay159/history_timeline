@@ -6,12 +6,15 @@ from google import genai
 from fastapi import FastAPI, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.encoders import jsonable_encoder
 from pathlib import Path
 from datetime import date
+from contextlib import asynccontextmanager
 from urllib.parse import quote_plus
 from urllib.request import Request, urlopen
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 load_dotenv()
 
@@ -24,6 +27,24 @@ gemini_key = os.getenv("GEMINI_API_KEY")
 
 client = genai.Client(api_key=gemini_key)
 
+timeline_cache: Dict[str, Dict] = {}
+
+def preload_example():
+    for example in EXAMPLES:
+        key = pair_cache_key(example["a"], example["b"])
+        if key not in timeline_cache:
+            try:
+                result = generate_timeline_for_pair(example["a"], example["b"])
+                if "events" in result:
+                    timeline_cache[key] = result
+            except Exception as e:
+                print(f"Failed to preload example: {example['label']}: {e}")
+
+def normalize_key(name: str) -> str:
+    return name.strip().lower().replace(" ", "_")
+
+def pair_cache_key(a: str, b: str) -> str:
+    return "__".join(sorted([normalize_key(a), normalize_key(b)]))
 
 def is_gemini_503_error(err: Exception) -> bool:
     status_code = getattr(err, "status_code", None)
@@ -37,13 +58,180 @@ def is_gemini_503_error(err: Exception) -> bool:
     message = str(err).lower()
     return "503" in message or "service unavailable" in message or "overloaded" in message
 
-def build_countries_list(country_list):
-    altered_country_list = []
-    for i in country_list:
-        i = i.rstrip(" ")
-        i = i.lower()
-        altered_country_list.append(i.replace(" ", "_"))
-    return altered_country_list
+def build_countries_string(country):
+    country = country.rstrip(" ")
+    country = country.lower()
+    country = country.replace(" ", "_")
+    return country
+
+def validate_entry(entity: str):
+    validation_prompt = f"""
+            You are a strict filter for a historical timeline system.
+
+            Decide if the input represents a geopolitical or historical entity suitable for a world history timeline.
+
+            Valid examples:
+            - Roman Empire
+            - United States
+            - Ming Dynasty
+            - Ottoman Empire
+            - Ancient Egypt
+            - British Empire
+            - India
+            - USA
+            - France
+
+            Invalid examples:
+            - Bob
+            - Apple
+            - John
+            - Minecraft
+            - Dog
+            - Random objects or people
+
+            Return ONLY:
+            YES or NO
+
+            Input: {entity}
+            """
+    try:
+        validation_response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=validation_prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": ValidationResponse.model_json_schema(),
+            },
+        )
+    except Exception as err:
+        if is_gemini_503_error(err):
+            return {"error": "The servers are busy. Please try again later."}
+        raise
+    is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
+    if is_historical == "NO":
+        raise HTTPException(
+            status_code=400,
+            detail=f"{entity} is not a country, empire, civilization, or region.",
+        )
+    return build_countries_string(entity)
+
+def generate_events_for_country(country):
+    altered_country = build_countries_string(country)
+
+    prompt = f"""
+        You are a historical data extraction system. Your job is to convert Wikipedia articles into structured timeline events.
+
+        You will receive the link of a Wikipedia article about a historical civilization, country, empire, person, or historical topic.
+
+        Extract the most important historical events mentioned in the article that would help someone compare this civilization's history against another civilization on a timeline.
+
+        Rules:
+        - Only extract events explicitly supported by the provided article.
+        - Do not invent dates, people, places, or events.
+        - If an event does not have a clear year/date, do not include it.
+        - Convert BCE dates into negative years:
+            - 500 BCE → -500
+            - 44 BCE → -44
+            - 100 CE → 100
+        - Focus on major historical events:
+            - founding or collapse of states
+            - major wars and battles
+            - changes in rulers or governments
+            - important treaties
+            - major cultural/scientific developments
+            - major economic or social changes
+        - Avoid including every minor event. Select events that would be meaningful on a world history timeline.
+        - Pick at least 25 events if possible. Make sure to include modern events as well as ancient history.
+        - If an event spans multiple years, include both the start year and end year.
+        - Keep descriptions concise and understandable.
+
+        Here is link of the wikipedia article to use
+        https://en.wikipedia.org/wiki/{altered_country}
+        """
+    try:
+        response = client.models.generate_content(
+            model="gemini-3.1-flash-lite",
+            contents=prompt,
+            config={
+                "response_mime_type": "application/json",
+                "response_json_schema": Events.model_json_schema(),
+            },
+        )
+    except Exception as err:
+        if is_gemini_503_error(err):
+            return {"error": "The servers are busy. Please try again later."}
+        raise
+    events = Events.model_validate_json(response.text)
+    return [
+        {
+            **e.model_dump(),
+            "country": country,
+        }
+        for e in events.events
+    ]
+
+
+def generate_timeline_for_pair(country_1, country_2):
+    total_events = []
+    for country in [country_1, country_2]:
+        validated = validate_entry(country)
+        if isinstance(validated, dict) and "error" in validated:
+            return validated
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = {
+            executor.submit(generate_events_for_country, country_1): country_1,
+            executor.submit(generate_events_for_country, country_2): country_2,
+        }
+        for future in as_completed(futures):
+            events = future.result()
+            if isinstance(events, dict) and "error" in events:
+                return events
+            total_events.extend(events)
+
+    return {"events": total_events}
+
+
+def sse_message(event_type: str, payload: Dict) -> str:
+    encoded_payload = jsonable_encoder(payload)
+    return f"event: {event_type}\ndata: {json.dumps(encoded_payload)}\n\n"
+
+
+def stream_timeline_for_pair(country_1: str, country_2: str):
+    key = pair_cache_key(country_1, country_2)
+    cached = timeline_cache.get(key)
+    if cached and "events" in cached:
+        yield sse_message("status", {"phase": "cached"})
+        for event in cached["events"]:
+            yield sse_message("event", event)
+        yield sse_message("done", {"cached": True})
+        return
+
+    yield sse_message("status", {"phase": "validating"})
+    for country in [country_1, country_2]:
+        validate_entry(country)
+
+    yield sse_message("status", {"phase": "generating"})
+
+    total_events = []
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = {
+            executor.submit(generate_events_for_country, country_1): country_1,
+            executor.submit(generate_events_for_country, country_2): country_2,
+        }
+        for future in as_completed(futures):
+            events = future.result()
+            total_events.extend(events)
+            for event in events:
+                yield sse_message("event", event)
+
+    timeline_cache[key] = {"events": total_events}
+    yield sse_message("done", {"cached": False})
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    preload_example()
+    yield
 
 class HistoricalEvent(BaseModel):
     name: str = Field(description="Name of historical event")
@@ -55,7 +243,7 @@ class HistoricalEvent(BaseModel):
     location: Optional[str] = None
     importance: Literal["little", "medium", "major"]
     event_date: Optional[date] = None
-    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
+    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events. If the event has a wikipedia page or is a major historical event, set this to true. Otherwise, set it to false.")
 
 class Events(BaseModel):
     events: List[HistoricalEvent]
@@ -82,7 +270,14 @@ class ValidationResponse(BaseModel):
 origins = ["http://localhost:5173",
            "https://history-timeline-dv7.pages.dev",]
 
-app = FastAPI()
+EXAMPLES = [
+    {"a": "Roman Empire", "b": "Han Dynasty", "label": "Roman Empire vs Han Dynasty"},
+    {"a": "Ottoman Empire", "b": "Ming Dynasty", "label": "Ottoman vs Ming"},
+    {"a": "Ancient Egypt", "b": "Mesopotamia", "label": "Egypt vs Mesopotamia"},
+]
+
+app = FastAPI(lifespan=lifespan)
+
 geocode_cache: Dict[str, Optional[Dict[str, Union[str, float]]]] = {}
 
 app.add_middleware(
@@ -146,113 +341,21 @@ def read_root():
 
 @app.post("/generate_timeline")
 def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
+    key = pair_cache_key(country_1, country_2)
+    if key in timeline_cache:
+        return timeline_cache[key]
+    
+    result = generate_timeline_for_pair(country_1, country_2)
+    if "events" in result:
+        timeline_cache[key] = result
+    return result
 
-    total_events = []
-
-    country_list = [country_1, country_2]
-    for country in country_list:
-        validation_prompt = f"""
-            You are a strict filter for a historical timeline system.
-
-            Decide if the input represents a geopolitical or historical entity suitable for a world history timeline.
-
-            Valid examples:
-            - Roman Empire
-            - United States
-            - Ming Dynasty
-            - Ottoman Empire
-            - Ancient Egypt
-            - British Empire
-            - India
-            - USA
-            - France
-
-            Invalid examples:
-            - Bob
-            - Apple
-            - John
-            - Minecraft
-            - Dog
-            - Random objects or people
-
-            Return ONLY:
-            YES or NO
-
-            Input: {country}
-            """
-        try:
-            validation_response = client.models.generate_content(
-                model="gemini-3.1-flash-lite",
-                contents=validation_prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_json_schema": ValidationResponse.model_json_schema(),
-                },
-            )
-        except Exception as err:
-            if is_gemini_503_error(err):
-                return {"error": "The servers are busy. Please try again later."}
-            raise
-        is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
-        if is_historical == "NO":
-            return {"error": f"{country} is not a country, empire, civilization, or region."}
-
-    altered_country_list = build_countries_list(country_list)
-
-
-        
-    for country in altered_country_list:
-        prompt = f"""
-            You are a historical data extraction system. Your job is to convert Wikipedia articles into structured timeline events.
-
-            You will receive the link of a Wikipedia article about a historical civilization, country, empire, person, or historical topic.
-
-            Extract the most important historical events mentioned in the article that would help someone compare this civilization's history against another civilization on a timeline.
-
-            Rules:
-            - Only extract events explicitly supported by the provided article.
-            - Do not invent dates, people, places, or events.
-            - If an event does not have a clear year/date, do not include it.
-            - Convert BCE dates into negative years:
-                - 500 BCE → -500
-                - 44 BCE → -44
-                - 100 CE → 100
-            - Focus on major historical events:
-                - founding or collapse of states
-                - major wars and battles
-                - changes in rulers or governments
-                - important treaties
-                - major cultural/scientific developments
-                - major economic or social changes
-            - Avoid including every minor event. Select events that would be meaningful on a world history timeline.
-            - Pick at least 25 events if possible. Make sure to include modern events as well as ancient history.
-            - If an event spans multiple years, include both the start year and end year.
-            - Keep descriptions concise and understandable.
-
-            Here is link of the wikipedia article to use
-            https://en.wikipedia.org/wiki/{country}
-            """
-        try:
-            response = client.models.generate_content(
-                model="gemini-3.1-flash-lite",
-                contents=prompt,
-                config={
-                    "response_mime_type": "application/json",
-                    "response_json_schema": Events.model_json_schema(),
-                },
-            )
-        except Exception as err:
-            if is_gemini_503_error(err):
-                return {"error": "The servers are busy. Please try again later."}
-            raise
-        events = Events.model_validate_json(response.text)
-        for e in events.events:
-            total_events.append({
-            **e.model_dump(),
-            "country": country
-        })
-
-    return {"events": total_events}
+@app.post("/generate_timeline_stream")
+def generate_timeline_stream(country_1 = Form(...), country_2 = Form(...)):
+    return StreamingResponse(
+        stream_timeline_for_pair(country_1, country_2),
+        media_type="text/event-stream",
+    )
 
 @app.post("/blowup_event")
 def blowup_event(event = Form(...)):
@@ -303,7 +406,7 @@ def blowup_event(event = Form(...)):
     is_historical = ValidationResponse.model_validate_json(validation_response.text).is_historical
     if is_historical == "NO":
         return {"error": f"{event} is not a country, empire, civilization, or region."}
-    clean_event = build_countries_list([event])[0]
+    clean_event = build_countries_string(event)
     url = f"https://en.wikipedia.org/wiki/{clean_event}"
     prompt = f"""
         You are a historical data extraction system. Your job is creating a detailed timeline for a single historical event.
