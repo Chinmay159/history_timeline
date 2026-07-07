@@ -32,6 +32,8 @@ export interface TimelineResponse {
 
 export type View = "search" | "loading" | "error" | "timeline";
 
+export type TimelinePhase = "idle" | "loading" | "streaming" | "ready";
+
 export interface EntityPair {
   displayA: string;
   displayB: string;
