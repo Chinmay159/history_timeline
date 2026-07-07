@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pathlib import Path
 from datetime import date
+from contextlib import asynccontextmanager
 from urllib.parse import quote_plus
 from urllib.request import Request, urlopen
 import json
@@ -24,6 +25,24 @@ gemini_key = os.getenv("GEMINI_API_KEY")
 
 client = genai.Client(api_key=gemini_key)
 
+timeline_cache: Dict[str, Dict] = {}
+
+def preload_example():
+    for example in EXAMPLES:
+        key = pair_cache_key(example["a"], example["b"])
+        if key not in timeline_cache:
+            try:
+                result = generate_timeline_for_pair(example["a"], example["b"])
+                if "events" in result:
+                    timeline_cache[key] = result
+            except Exception as e:
+                print(f"Failed to preload example: {example['label']}: {e}")
+
+def normalize_key(name: str) -> str:
+    return name.strip().lower().replace(" ", "_")
+
+def pair_cache_key(a: str, b: str) -> str:
+    return "__".join(sorted([normalize_key(a), normalize_key(b)]))
 
 def is_gemini_503_error(err: Exception) -> bool:
     status_code = getattr(err, "status_code", None)
@@ -45,108 +64,7 @@ def build_countries_list(country_list):
         altered_country_list.append(i.replace(" ", "_"))
     return altered_country_list
 
-class HistoricalEvent(BaseModel):
-    name: str = Field(description="Name of historical event")
-    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
-    end_year: Optional[int] = None
-    country: str
-    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
-    description: str = Field(description="Provide a brief description that explains what the event is")
-    location: Optional[str] = None
-    importance: Literal["little", "medium", "major"]
-    event_date: Optional[date] = None
-    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
-
-class Events(BaseModel):
-    events: List[HistoricalEvent]
-
-class BlowupEvent(BaseModel):
-    name: str = Field(description="Name of historical event")
-    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
-    end_year: Optional[int] = None
-    country: str
-    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
-    description: str = Field(description="Provide a brief description that explains what the event is")
-    location: Optional[str] = None
-    importance: Literal["little", "medium", "major"]
-    event_date: Optional[date] = None
-    main_event: HistoricalEvent = Field(description="The main event that this blowup event is associated with")
-    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
-
-class BlowupEvents(BaseModel):
-    events: List[BlowupEvent]
-
-class ValidationResponse(BaseModel):
-    is_historical: Literal["YES", "NO"]
-
-origins = ["http://localhost:5173",
-           "https://history-timeline-dv7.pages.dev",]
-
-app = FastAPI()
-geocode_cache: Dict[str, Optional[Dict[str, Union[str, float]]]] = {}
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-@app.get("/geocode")
-def geocode(query: str):
-    cleaned_query = query.strip()
-    if not cleaned_query:
-        raise HTTPException(status_code=400, detail="Query is required")
-
-    cache_key = cleaned_query.lower()
-    if cache_key in geocode_cache:
-        cached = geocode_cache[cache_key]
-        if cached is None:
-            raise HTTPException(status_code=404, detail="No location found")
-        return cached
-
-    url = (
-        "https://nominatim.openstreetmap.org/search"
-        f"?q={quote_plus(cleaned_query)}&format=jsonv2&limit=1"
-    )
-    request = Request(
-        url,
-        headers={
-            "Accept": "application/json",
-            # Nominatim asks for a clear identifying user agent.
-            "User-Agent": "history-timeline-app/1.0",
-        },
-    )
-
-    try:
-        with urlopen(request, timeout=10) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception:
-        geocode_cache[cache_key] = None
-        raise HTTPException(status_code=502, detail="Location lookup failed")
-
-    first = payload[0] if payload else None
-    if not first:
-        geocode_cache[cache_key] = None
-        raise HTTPException(status_code=404, detail="No location found")
-
-    result = {
-        "lat": float(first["lat"]),
-        "lon": float(first["lon"]),
-        "label": first.get("display_name", cleaned_query),
-    }
-    geocode_cache[cache_key] = result
-    return result
-
-@app.get("/")
-def read_root():
-    return {"message": "Welcome to the Historical Timeline API"}
-
-@app.post("/generate_timeline")
-def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
-
+def generate_timeline_for_pair(country_1, country_2):
     total_events = []
 
     country_list = [country_1, country_2]
@@ -253,6 +171,128 @@ def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
         })
 
     return {"events": total_events}
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    preload_example()
+    yield
+
+class HistoricalEvent(BaseModel):
+    name: str = Field(description="Name of historical event")
+    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
+    end_year: Optional[int] = None
+    country: str
+    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
+    description: str = Field(description="Provide a brief description that explains what the event is")
+    location: Optional[str] = None
+    importance: Literal["little", "medium", "major"]
+    event_date: Optional[date] = None
+    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
+
+class Events(BaseModel):
+    events: List[HistoricalEvent]
+
+class BlowupEvent(BaseModel):
+    name: str = Field(description="Name of historical event")
+    year: int = Field(description="Year the event occurred. Use negative for BCE and positive integers for AD")
+    end_year: Optional[int] = None
+    country: str
+    category: Literal["war", "politics", "economy", "culture", "technology", "religion", "society", "other"]
+    description: str = Field(description="Provide a brief description that explains what the event is")
+    location: Optional[str] = None
+    importance: Literal["little", "medium", "major"]
+    event_date: Optional[date] = None
+    main_event: HistoricalEvent = Field(description="The main event that this blowup event is associated with")
+    expandable: bool = Field(description="Indicates whether the event can be expanded to show more details or sub-events")
+
+class BlowupEvents(BaseModel):
+    events: List[BlowupEvent]
+
+class ValidationResponse(BaseModel):
+    is_historical: Literal["YES", "NO"]
+
+origins = ["http://localhost:5173",
+           "https://history-timeline-dv7.pages.dev",]
+
+EXAMPLES = [
+    {"a": "Roman Empire", "b": "Han Dynasty", "label": "Roman Empire vs Han Dynasty"},
+    {"a": "Ottoman Empire", "b": "Ming Dynasty", "label": "Ottoman vs Ming"},
+    {"a": "Ancient Egypt", "b": "Mesopotamia", "label": "Egypt vs Mesopotamia"},
+]
+
+app = FastAPI(lifespan=lifespan)
+
+geocode_cache: Dict[str, Optional[Dict[str, Union[str, float]]]] = {}
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/geocode")
+def geocode(query: str):
+    cleaned_query = query.strip()
+    if not cleaned_query:
+        raise HTTPException(status_code=400, detail="Query is required")
+
+    cache_key = cleaned_query.lower()
+    if cache_key in geocode_cache:
+        cached = geocode_cache[cache_key]
+        if cached is None:
+            raise HTTPException(status_code=404, detail="No location found")
+        return cached
+
+    url = (
+        "https://nominatim.openstreetmap.org/search"
+        f"?q={quote_plus(cleaned_query)}&format=jsonv2&limit=1"
+    )
+    request = Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            # Nominatim asks for a clear identifying user agent.
+            "User-Agent": "history-timeline-app/1.0",
+        },
+    )
+
+    try:
+        with urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        geocode_cache[cache_key] = None
+        raise HTTPException(status_code=502, detail="Location lookup failed")
+
+    first = payload[0] if payload else None
+    if not first:
+        geocode_cache[cache_key] = None
+        raise HTTPException(status_code=404, detail="No location found")
+
+    result = {
+        "lat": float(first["lat"]),
+        "lon": float(first["lon"]),
+        "label": first.get("display_name", cleaned_query),
+    }
+    geocode_cache[cache_key] = result
+    return result
+
+@app.get("/")
+def read_root():
+    return {"message": "Welcome to the Historical Timeline API"}
+
+@app.post("/generate_timeline")
+def generate_timeline(country_1 = Form(...), country_2 = Form(...)):
+    key = pair_cache_key(country_1, country_2)
+    if key in timeline_cache:
+        return timeline_cache[key]
+    
+    result = generate_timeline_for_pair(country_1, country_2)
+    if "events" in result:
+        timeline_cache[key] = result
+    return result
 
 @app.post("/blowup_event")
 def blowup_event(event = Form(...)):
