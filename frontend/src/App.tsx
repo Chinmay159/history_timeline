@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from "react";
-import { blowupEvent, streamTimeline } from "./api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { blowupEvent, streamTimeline, trackSiteVisit } from "./api";
 import { ErrorSection } from "./components/ErrorSection";
 import { Header } from "./components/Header";
 import { LoadingSection } from "./components/LoadingSection";
@@ -18,6 +18,10 @@ function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [loadingEventKeys, setLoadingEventKeys] = useState<string[]>([]);
   const hasReceivedStreamEvent = useRef(false);
+
+  useEffect(() => {
+    void trackSiteVisit();
+  }, []);
 
   const handleCompare = useCallback(
     async (country1: string, country2: string) => {

@@ -23,6 +23,49 @@ function apiUrl(path: string): string {
   return baseUrl ? `${baseUrl}${path}` : path;
 }
 
+const SESSION_ID_STORAGE_KEY = "parallel-history-session-id";
+
+function createSessionId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function getSessionId(): string {
+  if (typeof window === "undefined") return createSessionId();
+
+  const existing = window.localStorage.getItem(SESSION_ID_STORAGE_KEY);
+  if (existing) return existing;
+
+  const sessionId = createSessionId();
+  window.localStorage.setItem(SESSION_ID_STORAGE_KEY, sessionId);
+  return sessionId;
+}
+
+export async function trackSiteVisit(): Promise<void> {
+  try {
+    await fetch(apiUrl("/analytics/event"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event_name: "site_visit",
+        session_id: getSessionId(),
+        path:
+          typeof window !== "undefined"
+            ? `${window.location.pathname}${window.location.search}`
+            : "/",
+      }),
+    });
+  } catch (err) {
+    console.warn("Analytics event failed", err);
+  }
+}
+
 export async function fetchTimeline(
   country1: string,
   country2: string,
@@ -30,6 +73,7 @@ export async function fetchTimeline(
   const formData = new FormData();
   formData.append("country_1", country1);
   formData.append("country_2", country2);
+  formData.append("session_id", getSessionId());
 
   const response = await fetch(apiUrl("/generate_timeline"), {
     method: "POST",
@@ -58,6 +102,7 @@ export async function streamTimeline(
   const formData = new FormData();
   formData.append("country_1", country1);
   formData.append("country_2", country2);
+  formData.append("session_id", getSessionId());
 
   const response = await fetch(apiUrl("/generate_timeline_stream"), {
     method: "POST",
