@@ -27,7 +27,7 @@ export function SearchSection({ onCompare, isLoading }: SearchSectionProps) {
       <div className="search-card">
         <h2>Compare Two Civilizations</h2>
         <p className="search-desc">
-          Enter any historical entity — empire, dynasty, country, or civilization
+          Enter any historical entity — empire, dynasty, country, civilization, or even people
           — and explore how their histories overlap on a shared timeline.
         </p>
 
